@@ -667,6 +667,9 @@
       const response = await fetch(`catalog.json?v=${cacheBust}`, { cache: 'no-cache' });
       if (!response.ok) throw new Error('Failed to load catalog.json');
       catalog = await response.json();
+      if (window.WalleBot && typeof window.WalleBot.setCatalog === 'function') {
+        window.WalleBot.setCatalog(catalog, (trackId) => playTrackById(trackId, false));
+      }
       
       // Fetch latest global trending & multi-user play counts from Neon Postgres
       await fetchGlobalTrending();
@@ -769,6 +772,10 @@
       });
     });
 
+    if (window.CatalogMotion && typeof window.CatalogMotion.syncPillIndicator === 'function') {
+      window.CatalogMotion.syncPillIndicator(artistFilterBar, '.filter-pill.active', { immediate: true });
+    }
+
     // Enable smooth horizontal mouse wheel scrolling for desktop users
     if (!artistFilterBar._hasWheelListener) {
       artistFilterBar.addEventListener('wheel', (e) => {
@@ -816,12 +823,8 @@
       isFullTracksListExpanded = !!(globalSearchInput.value || activeArtistFilter !== 'all' || activeAlbumFilter !== 'all');
 
       // Update pills UI
-      artistFilterBar.querySelectorAll('.filter-pill').forEach(btn => {
-        const isActive = btn.dataset.artist === activeArtistFilter;
-        btn.classList.toggle('active', isActive);
-        if (isActive && activeArtistFilter !== 'all') {
-          btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-        }
+      setActiveArtistPill(activeArtistFilter, {
+        scrollIntoView: activeArtistFilter !== 'all'
       });
 
       // Update banner UI
@@ -845,6 +848,20 @@
     }
   });
 
+  function setActiveArtistPill(artist, { scrollIntoView = false, immediate = false } = {}) {
+    if (!artistFilterBar) return;
+    artistFilterBar.querySelectorAll('.filter-pill').forEach(btn => {
+      const isActive = btn.dataset.artist === artist;
+      btn.classList.toggle('active', isActive);
+      if (isActive && scrollIntoView) {
+        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      }
+    });
+    if (window.CatalogMotion && typeof window.CatalogMotion.syncPillIndicator === 'function') {
+      window.CatalogMotion.syncPillIndicator(artistFilterBar, '.filter-pill.active', { immediate });
+    }
+  }
+
   // --- Set Active Artist Filter ---
   function setArtistFilter(artist, shouldPushState = true) {
     activeArtistFilter = artist;
@@ -852,13 +869,7 @@
     isFullTracksListExpanded = (artist !== 'all');
     
     // Update active pill UI & scroll into view smoothly
-    artistFilterBar.querySelectorAll('.filter-pill').forEach(btn => {
-      const isActive = btn.dataset.artist === artist;
-      btn.classList.toggle('active', isActive);
-      if (isActive) {
-        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-      }
-    });
+    setActiveArtistPill(artist, { scrollIntoView: true });
 
     // Update banner
     if (artist !== 'all') {
@@ -884,9 +895,7 @@
     isFullTracksListExpanded = (albumName !== 'all');
 
     // Reset artist pills UI to All
-    artistFilterBar.querySelectorAll('.filter-pill').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.artist === 'all');
-    });
+    setActiveArtistPill('all');
 
     // Update banner
     if (albumName !== 'all') {
@@ -916,6 +925,9 @@
     artistsView.classList.remove('active');
     noResultsState.style.display = 'block';
     if (seeMoreWrap) seeMoreWrap.style.display = 'none';
+    if (window.WalleBot && globalSearchInput && globalSearchInput.value.trim()) {
+      window.WalleBot.notify('search_empty');
+    }
 
     const heading = noResultsState.querySelector('h3');
     const desc = noResultsState.querySelector('p');
@@ -1114,6 +1126,9 @@
       albumsView.style.display = 'block';
       albumsView.classList.add('active');
       albumsGrid.style.display = 'grid';
+      if (window.CatalogMotion && typeof window.CatalogMotion.animateGridWave === 'function') {
+        window.CatalogMotion.animateGridWave(albumsGrid, '.album-card');
+      }
     } else if (activeView === 'artists') {
       if (albumGallerySection) albumGallerySection.style.display = 'none';
       tracksView.style.display = 'none';
@@ -1130,6 +1145,9 @@
       artistsView.style.display = 'block';
       artistsView.classList.add('active');
       artistsGrid.style.display = 'grid';
+      if (window.CatalogMotion && typeof window.CatalogMotion.animateGridWave === 'function') {
+        window.CatalogMotion.animateGridWave(artistsGrid, '.artist-card');
+      }
     }
   }
 
@@ -1477,26 +1495,40 @@
       albumGalleryGrid.querySelectorAll('.album-gallery-card').forEach(card => {
         card.addEventListener('click', () => {
           const idx = parseInt(card.dataset.index, 10);
-          openLightbox(idx, covers);
+          openLightbox(idx, covers, card);
         });
       });
+
+      if (window.CatalogMotion && typeof window.CatalogMotion.observeGalleryReveal === 'function') {
+        window.CatalogMotion.observeGalleryReveal(albumGallerySection, albumGalleryGrid);
+      }
     }
   }
 
   // --- Fullscreen Artwork Lightbox Modal ---
-  function openLightbox(index, images) {
+  function openLightbox(index, images, sourceEl = null) {
     if (!images || images.length === 0 || !imageLightboxModal) return;
     currentLightboxImages = images;
     currentLightboxIndex = index;
     updateLightboxView();
     imageLightboxModal.style.display = 'flex';
     document.body.style.overflow = 'hidden';
+    if (window.CatalogMotion && typeof window.CatalogMotion.animateLightboxOpen === 'function') {
+      window.CatalogMotion.animateLightboxOpen(imageLightboxModal, sourceEl);
+    }
   }
 
   function closeLightbox() {
     if (!imageLightboxModal) return;
-    imageLightboxModal.style.display = 'none';
-    document.body.style.overflow = '';
+    const hideModal = () => {
+      imageLightboxModal.style.display = 'none';
+      document.body.style.overflow = '';
+    };
+    if (window.CatalogMotion && typeof window.CatalogMotion.animateLightboxClose === 'function') {
+      window.CatalogMotion.animateLightboxClose(imageLightboxModal, hideModal);
+    } else {
+      hideModal();
+    }
   }
 
   function updateLightboxView() {
@@ -1795,6 +1827,7 @@
       return;
     }
 
+    const isTrackChanged = !currentTrack || currentTrack.id !== id;
     currentTrack = track;
     currentTrackIndex = currentFilteredTracks.findIndex(t => t.id === id);
 
@@ -1848,6 +1881,18 @@
     // Update Fullscreen Immersive CD Player view if loaded or active
     updateImmersiveTrack(track);
 
+    if (isTrackChanged && window.PlayerMotion && typeof window.PlayerMotion.animateTrackSwap === 'function') {
+      window.PlayerMotion.animateTrackSwap({
+        coverWrap: document.getElementById('nowPlayingCoverWrap'),
+        titleEl: playerTitle,
+        artistEl: playerArtist,
+        albumEl: playerAlbum,
+        badgeEl: playerQualityBadge,
+        isImmersiveOpen,
+        immersiveOverlay: immersivePlayerOverlay
+      });
+    }
+
     // Clear any pending error or watchdog timers
     if (endWatchdogTimer) {
       clearTimeout(endWatchdogTimer);
@@ -1879,6 +1924,7 @@
     isPlaying = true;
     updatePlayPauseState();
     updateMediaSession();
+    if (window.WalleBot) window.WalleBot.notify('track_play', track);
 
     audioSpinner.style.display = 'block';
     playIcon.style.display = 'none';
@@ -2083,6 +2129,12 @@
 
   function togglePlayPause() {
     hideAutoplayPrompt();
+    if (window.PlayerMotion && typeof window.PlayerMotion.pulseTransport === 'function') {
+      window.PlayerMotion.pulseTransport(playPauseBtn, 'play');
+      if (isImmersiveOpen && immersivePlayBtn) {
+        window.PlayerMotion.pulseTransport(immersivePlayBtn, 'play');
+      }
+    }
     if (!currentTrack) {
       if (currentFilteredTracks.length > 0) {
         playTrackById(currentFilteredTracks[0].id);
@@ -2101,6 +2153,7 @@
       audio.play().then(() => {
         isPlaying = true;
         updatePlayPauseState();
+        if (window.WalleBot) window.WalleBot.notify('track_resume');
       }).catch(err => {
         console.warn('Playback resume error:', err);
       });
@@ -2108,6 +2161,7 @@
       audio.pause();
       isPlaying = false;
       updatePlayPauseState();
+      if (window.WalleBot) window.WalleBot.notify('track_pause');
     }
   }
 
@@ -2181,6 +2235,13 @@
   }
 
   function playNextTrack() {
+    if (window.WalleBot) window.WalleBot.notify('track_skip');
+    if (window.PlayerMotion && typeof window.PlayerMotion.pulseTransport === 'function') {
+      window.PlayerMotion.pulseTransport(nextBtn, 'next');
+      if (isImmersiveOpen && immersiveNextBtn) {
+        window.PlayerMotion.pulseTransport(immersiveNextBtn, 'next');
+      }
+    }
     // If there is an item in the queue, pop from queue
     if (queue.length > 0) {
       const nextId = queue.shift();
@@ -2225,6 +2286,13 @@
   }
 
   function playPrevTrack() {
+    if (window.WalleBot) window.WalleBot.notify('track_skip');
+    if (window.PlayerMotion && typeof window.PlayerMotion.pulseTransport === 'function') {
+      window.PlayerMotion.pulseTransport(prevBtn, 'prev');
+      if (isImmersiveOpen && immersivePrevBtn) {
+        window.PlayerMotion.pulseTransport(immersivePrevBtn, 'prev');
+      }
+    }
     if (audio.currentTime > 3) {
       audio.currentTime = 0;
       return;
@@ -2257,6 +2325,12 @@
     queue.push(id);
     updateQueueBadge();
     renderQueueList();
+    if (window.PlayerMotion && typeof window.PlayerMotion.animateQueueItemAdd === 'function') {
+      window.PlayerMotion.animateQueueItemAdd(
+        queueDrawer && queueDrawer.classList.contains('open') ? queueList : null,
+        queueBadge
+      );
+    }
     showToast(`Added to Up Next: "${track.title}"`);
   }
 
@@ -2297,9 +2371,17 @@
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const idx = parseInt(btn.dataset.index, 10);
-        queue.splice(idx, 1);
-        updateQueueBadge();
-        renderQueueList();
+        const itemEl = btn.closest('.queue-item');
+        const commitRemove = () => {
+          queue.splice(idx, 1);
+          updateQueueBadge();
+          renderQueueList();
+        };
+        if (window.PlayerMotion && typeof window.PlayerMotion.animateQueueItemRemove === 'function') {
+          window.PlayerMotion.animateQueueItemRemove(itemEl, commitRemove);
+        } else {
+          commitRemove();
+        }
       });
     });
 
@@ -2743,6 +2825,12 @@
     isShuffle = !isShuffle;
     shuffleBtn.classList.toggle('active', isShuffle);
     syncImmersiveShuffleRepeat();
+    if (window.PlayerMotion && typeof window.PlayerMotion.pulseTransport === 'function') {
+      window.PlayerMotion.pulseTransport(shuffleBtn, 'toggle');
+      if (isImmersiveOpen && immersiveShuffleBtn) {
+        window.PlayerMotion.pulseTransport(immersiveShuffleBtn, 'toggle');
+      }
+    }
     showToast(isShuffle ? 'Shuffle: ON' : 'Shuffle: OFF');
   });
 
@@ -2764,6 +2852,12 @@
       showToast('Repeat: ALL');
     }
     syncImmersiveShuffleRepeat();
+    if (window.PlayerMotion && typeof window.PlayerMotion.pulseTransport === 'function') {
+      window.PlayerMotion.pulseTransport(repeatBtn, 'toggle');
+      if (isImmersiveOpen && immersiveRepeatBtn) {
+        window.PlayerMotion.pulseTransport(immersiveRepeatBtn, 'toggle');
+      }
+    }
   });
 
   // --- Spotify-style Artist, Album & Cover Click Navigation in Player Bar ---
@@ -2837,9 +2931,7 @@
     activeAlbumFilter = 'all';
     isFullTracksListExpanded = false;
     pushNavState({ view: activeView, artist: 'all', album: 'all' });
-    artistFilterBar.querySelectorAll('.filter-pill').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.artist === 'all');
-    });
+    setActiveArtistPill('all');
     activeFilterBanner.style.display = 'none';
     if (shareFilterBtn) shareFilterBtn.style.display = 'none';
     applyFilters();
@@ -2852,9 +2944,7 @@
     activeAlbumFilter = 'all';
     isFullTracksListExpanded = false;
     pushNavState({ view: activeView, artist: 'all', album: 'all', search: '' });
-    artistFilterBar.querySelectorAll('.filter-pill').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.artist === 'all');
-    });
+    setActiveArtistPill('all');
     activeFilterBanner.style.display = 'none';
     if (shareFilterBtn) shareFilterBtn.style.display = 'none';
     applyFilters();
@@ -2900,9 +2990,7 @@
       // Switching view tabs cleanly resets sticky 1-album or 1-artist locks
       activeAlbumFilter = 'all';
       activeArtistFilter = 'all';
-      artistFilterBar.querySelectorAll('.filter-pill').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.artist === 'all');
-      });
+      setActiveArtistPill('all');
       activeFilterBanner.style.display = 'none';
       if (shareFilterBtn) shareFilterBtn.style.display = 'none';
 
@@ -2912,26 +3000,43 @@
     });
   });
 
-  function updateViewTabs() {
+  function updateViewTabs({ immediate = false } = {}) {
     viewTabs.forEach(tab => {
       tab.classList.toggle('active', tab.dataset.view === activeView);
     });
+    const viewTabsWrap = document.querySelector('.view-tabs');
+    if (viewTabsWrap && window.CatalogMotion && typeof window.CatalogMotion.syncPillIndicator === 'function') {
+      window.CatalogMotion.syncPillIndicator(viewTabsWrap, '.tab-btn.active', { immediate });
+    }
   }
 
   // --- Queue Drawer Controls ---
   queueDrawerBtn.addEventListener('click', () => {
-    queueDrawer.classList.toggle('open');
+    const willOpen = !queueDrawer.classList.contains('open');
+    queueDrawer.classList.toggle('open', willOpen);
+    queueDrawerBtn.setAttribute('aria-expanded', String(willOpen));
+    if (willOpen && window.PlayerMotion && typeof window.PlayerMotion.animateQueueOpen === 'function') {
+      window.PlayerMotion.animateQueueOpen(queueList);
+    }
   });
 
   closeQueueBtn.addEventListener('click', () => {
     queueDrawer.classList.remove('open');
+    queueDrawerBtn.setAttribute('aria-expanded', 'false');
   });
 
   clearQueueBtn.addEventListener('click', () => {
-    queue = [];
-    updateQueueBadge();
-    renderQueueList();
-    showToast('Queue cleared');
+    const commitClear = () => {
+      queue = [];
+      updateQueueBadge();
+      renderQueueList();
+      showToast('Queue cleared');
+    };
+    if (window.PlayerMotion && typeof window.PlayerMotion.animateQueueClear === 'function') {
+      window.PlayerMotion.animateQueueClear(queueList, commitClear);
+    } else {
+      commitClear();
+    }
   });
 
   // --- Credits Modal Handlers ---
@@ -2970,15 +3075,36 @@
   }
 
   // --- Landing Page & Manifesto Overlay Handlers ---
-  function dismissLanding() {
-    if (landingOverlay && !landingOverlay.classList.contains('dismissed')) {
+  function moveFocusToArchive() {
+    if (!landingOverlay || !landingOverlay.contains(document.activeElement)) return;
+    const target = document.getElementById('mainContent') || document.getElementById('globalSearchInput');
+    if (target) {
+      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function dismissLanding({ immediate = false } = {}) {
+    if (!landingOverlay || landingOverlay.classList.contains('dismissed')) return;
+    sessionStorage.setItem('bd_landing_seen', 'true');
+
+    if (!immediate && window.LandingMotion && typeof window.LandingMotion.dismissWithCurtain === 'function') {
+      const appEl = document.getElementById('app');
+      window.LandingMotion.dismissWithCurtain(landingOverlay, appEl, moveFocusToArchive);
+    } else {
+      if (window.LandingMotion && typeof window.LandingMotion.disconnectPillarObserver === 'function') {
+        window.LandingMotion.disconnectPillarObserver();
+      }
       landingOverlay.classList.add('dismissed');
-      sessionStorage.setItem('bd_landing_seen', 'true');
+      moveFocusToArchive();
     }
   }
 
   function showLanding() {
-    if (landingOverlay) {
+    if (!landingOverlay) return;
+    if (window.LandingMotion && typeof window.LandingMotion.showWithCurtain === 'function') {
+      window.LandingMotion.showWithCurtain(landingOverlay);
+    } else {
       landingOverlay.classList.remove('dismissed');
       landingOverlay.scrollTop = 0;
     }
@@ -3020,9 +3146,7 @@
     isFullTracksListExpanded = false;
     pushNavState({ view: 'tracks', artist: 'all', album: 'all', search: '' });
     updateViewTabs();
-    artistFilterBar.querySelectorAll('.filter-pill').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.artist === 'all');
-    });
+    setActiveArtistPill('all');
     activeFilterBanner.style.display = 'none';
     applyFilters();
   });
@@ -3322,7 +3446,10 @@
     eqToggle.addEventListener('change', (e) => setEqEnabled(e.target.checked));
   }
   if (eqPresetSelect) {
-    eqPresetSelect.addEventListener('change', (e) => applyEqPreset(e.target.value));
+    eqPresetSelect.addEventListener('change', (e) => {
+      applyEqPreset(e.target.value);
+      if (window.WalleBot) window.WalleBot.notify('eq_change', { preset: e.target.value });
+    });
   }
   if (eqResetBtn) {
     eqResetBtn.addEventListener('click', resetEqToFlat);
@@ -3611,6 +3738,7 @@
       closeCreditsModal();
       closeEqModal();
       queueDrawer.classList.remove('open');
+      queueDrawerBtn.setAttribute('aria-expanded', 'false');
       return;
     }
 
@@ -4680,7 +4808,7 @@
 
     if (targetTrack) {
       // Direct song link accessed: dismiss landing page overlay immediately
-      dismissLanding();
+      dismissLanding({ immediate: true });
       activeView = 'tracks';
       activeArtistFilter = 'all';
       activeAlbumFilter = 'all';
@@ -4703,7 +4831,7 @@
 
     // Artist query or hash
     if (queryArtist) {
-      dismissLanding();
+      dismissLanding({ immediate: true });
       activeView = 'tracks';
       activeAlbumFilter = 'all';
       const cleanQuery = toSlug(queryArtist);
@@ -4723,7 +4851,7 @@
 
     // Album query or hash
     if (queryAlbum) {
-      dismissLanding();
+      dismissLanding({ immediate: true });
       activeView = 'tracks';
       activeArtistFilter = 'all';
       const cleanQuery = toSlug(queryAlbum);
@@ -4734,13 +4862,13 @@
     }
 
     if (hash.startsWith('#artist=')) {
-      dismissLanding();
+      dismissLanding({ immediate: true });
       const artist = decodeURIComponent(hash.replace('#artist=', ''));
       setArtistFilter(artist, false);
       updateViewTabs();
       return;
     } else if (hash.startsWith('#album=')) {
-      dismissLanding();
+      dismissLanding({ immediate: true });
       const album = decodeURIComponent(hash.replace('#album=', ''));
       setAlbumFilter(album, false);
       updateViewTabs();
@@ -4899,6 +5027,7 @@
     }
 
     updateFullscreenButtonsState(document.fullscreenElement ? 'browser' : 'windowed');
+    if (window.WalleBot) window.WalleBot.notify('fullscreen_open');
   }
 
   function closeImmersivePlayer() {
@@ -4927,7 +5056,7 @@
     setTimeout(() => {
       if (!isImmersiveOpen) {
         immersivePlayerOverlay.style.display = 'none';
-        syncImmersiveCdSpin(false);
+        syncImmersiveCdSpin(false, { immediate: true });
       }
     }, 350);
     document.documentElement.classList.remove('fullscreen-active');
@@ -5564,6 +5693,44 @@
   document.addEventListener('DOMContentLoaded', () => {
     loadCatalog();
     initImmersivePlayer();
+
+    if (window.WalleBot && typeof window.WalleBot.init === 'function') {
+      window.WalleBot.init();
+    }
+
+    updateViewTabs({ immediate: true });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        updateViewTabs({ immediate: true });
+        if (artistFilterBar && window.CatalogMotion) {
+          window.CatalogMotion.syncPillIndicator(artistFilterBar, '.filter-pill.active', { immediate: true });
+        }
+      }).catch(() => {});
+    }
+    window.addEventListener('resize', () => {
+      updateViewTabs({ immediate: true });
+      if (artistFilterBar && window.CatalogMotion) {
+        window.CatalogMotion.syncPillIndicator(artistFilterBar, '.filter-pill.active', { immediate: true });
+      }
+    }, { passive: true });
+
+    if (landingOverlay && !landingOverlay.classList.contains('dismissed') && window.LandingMotion) {
+      const params = new URLSearchParams(window.location.search);
+      const hash = window.location.hash || '';
+      const hasDeepLink =
+        params.has('track') ||
+        params.has('song') ||
+        params.has('artist') ||
+        params.has('album') ||
+        hash.startsWith('#track=') ||
+        hash.startsWith('#artist=') ||
+        hash.startsWith('#album=');
+
+      if (!hasDeepLink) {
+        window.LandingMotion.animateHeroEntrance(landingOverlay);
+        window.LandingMotion.observeSpecPillars(landingOverlay);
+      }
+    }
   });
 
 })();
