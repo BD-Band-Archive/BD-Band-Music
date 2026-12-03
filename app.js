@@ -2124,9 +2124,7 @@
         immersivePlayIcon.style.display = 'none';
         immersivePauseIcon.style.display = 'block';
       }
-      if (immersiveCdDisc) {
-        immersiveCdDisc.classList.remove('paused');
-      }
+      syncImmersiveCdSpin(true);
     } else {
       playIcon.style.display = 'block';
       pauseIcon.style.display = 'none';
@@ -2139,9 +2137,7 @@
         immersivePlayIcon.style.display = 'block';
         immersivePauseIcon.style.display = 'none';
       }
-      if (immersiveCdDisc) {
-        immersiveCdDisc.classList.add('paused');
-      }
+      syncImmersiveCdSpin(false);
     }
     renderTracksTable();
   }
@@ -4775,27 +4771,44 @@
   // Fullscreen Immersive CD Player View Module
   // ==========================================================================
 
+  function syncImmersiveCdSpin(shouldSpin, options) {
+    if (!immersiveCdDisc) return;
+    if (window.ImmersiveMotion && typeof window.ImmersiveMotion.syncCdSpin === 'function') {
+      window.ImmersiveMotion.syncCdSpin(immersiveCdDisc, shouldSpin, options);
+    } else {
+      immersiveCdDisc.classList.toggle('paused', !shouldSpin);
+    }
+  }
+
   let immersiveLayoutMode = localStorage.getItem('immersive_layout_mode') || 'side-by-side';
 
-  function setImmersiveLayoutMode(mode) {
+  function setImmersiveLayoutMode(mode, { animate = false } = {}) {
     immersiveLayoutMode = mode;
     localStorage.setItem('immersive_layout_mode', mode);
     if (!immersivePlayerOverlay) return;
 
-    if (mode === 'side-by-side') {
-      immersivePlayerOverlay.classList.add('layout-side-by-side');
-      immersivePlayerOverlay.classList.remove('layout-centered');
-      if (immersiveLayoutToggleBtn) {
-        immersiveLayoutToggleBtn.classList.add('active');
-        immersiveLayoutToggleBtn.title = 'Current: Side-by-Side (5.3.20) — Click for Centered (/)';
+    const applyLayout = () => {
+      if (mode === 'side-by-side') {
+        immersivePlayerOverlay.classList.add('layout-side-by-side');
+        immersivePlayerOverlay.classList.remove('layout-centered');
+        if (immersiveLayoutToggleBtn) {
+          immersiveLayoutToggleBtn.classList.add('active');
+          immersiveLayoutToggleBtn.title = 'Current: Side-by-Side (5.3.20) — Click for Centered (/)';
+        }
+      } else {
+        immersivePlayerOverlay.classList.remove('layout-side-by-side');
+        immersivePlayerOverlay.classList.add('layout-centered');
+        if (immersiveLayoutToggleBtn) {
+          immersiveLayoutToggleBtn.classList.remove('active');
+          immersiveLayoutToggleBtn.title = 'Current: Centered (5.3.21) — Click for Side-by-Side (/)';
+        }
       }
+    };
+
+    if (animate && window.ImmersiveMotion && typeof window.ImmersiveMotion.morphLayout === 'function') {
+      window.ImmersiveMotion.morphLayout(immersivePlayerOverlay, applyLayout);
     } else {
-      immersivePlayerOverlay.classList.remove('layout-side-by-side');
-      immersivePlayerOverlay.classList.add('layout-centered');
-      if (immersiveLayoutToggleBtn) {
-        immersiveLayoutToggleBtn.classList.remove('active');
-        immersiveLayoutToggleBtn.title = 'Current: Centered (5.3.21) — Click for Side-by-Side (/)';
-      }
+      applyLayout();
     }
   }
 
@@ -4866,11 +4879,24 @@
       updateImmersiveTrack(catalog[0]);
     }
 
-    setImmersiveLayoutMode(immersiveLayoutMode);
+    setImmersiveLayoutMode(immersiveLayoutMode, { animate: false });
     syncImmersiveShuffleRepeat();
     updateAllVolumeUi();
     updatePlayPauseState();
     startCdWaveformVisualizer();
+
+    const immersiveMetaStage = immersivePlayerOverlay.querySelector('.immersive-meta-stage');
+    if (window.ImmersiveMotion && typeof window.ImmersiveMotion.animateImmersiveEnter === 'function') {
+      window.ImmersiveMotion.animateImmersiveEnter({
+        overlay: immersivePlayerOverlay,
+        jewelCaseBox,
+        cdWrap: immersiveCdWrap,
+        metaStage: immersiveMetaStage
+      });
+    }
+    if (isPlaying && !audio.paused) {
+      syncImmersiveCdSpin(true, { forceRamp: true, fromRate: 0.25 });
+    }
 
     updateFullscreenButtonsState(document.fullscreenElement ? 'browser' : 'windowed');
   }
@@ -4888,10 +4914,20 @@
       immersiveSoundBtn.classList.remove('active');
     }
 
+    const immersiveMetaStage = immersivePlayerOverlay.querySelector('.immersive-meta-stage');
+    if (window.ImmersiveMotion && typeof window.ImmersiveMotion.animateImmersiveExit === 'function') {
+      window.ImmersiveMotion.animateImmersiveExit({
+        jewelCaseBox,
+        cdWrap: immersiveCdWrap,
+        metaStage: immersiveMetaStage
+      });
+    }
+
     immersivePlayerOverlay.classList.remove('active');
     setTimeout(() => {
       if (!isImmersiveOpen) {
         immersivePlayerOverlay.style.display = 'none';
+        syncImmersiveCdSpin(false);
       }
     }, 350);
     document.documentElement.classList.remove('fullscreen-active');
@@ -5031,9 +5067,7 @@
     resolveImmersiveCdDisc(track);
 
     // Sync play/pause state for spinning CD disc
-    if (immersiveCdDisc) {
-      immersiveCdDisc.classList.toggle('paused', !isPlaying || audio.paused);
-    }
+    syncImmersiveCdSpin(isPlaying && !audio.paused);
   }
 
   function resolveImmersiveCdDisc(track) {
@@ -5399,7 +5433,7 @@
     if (immersiveLayoutToggleBtn) {
       immersiveLayoutToggleBtn.addEventListener('click', () => {
         const nextMode = (immersiveLayoutMode === 'side-by-side') ? 'centered' : 'side-by-side';
-        setImmersiveLayoutMode(nextMode);
+        setImmersiveLayoutMode(nextMode, { animate: true });
         showToast(nextMode === 'side-by-side' ? 'Layout: Side-by-Side (5.3.20)' : 'Layout: Centered (5.3.21)');
       });
     }

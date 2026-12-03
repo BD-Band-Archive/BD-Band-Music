@@ -4479,6 +4479,7 @@ body.fullscreen-active::-webkit-scrollbar {
   margin: 0 auto;
   z-index: 2;
   box-sizing: border-box;
+  perspective: 1100px;
 }
 
 /* Physical CD Box (Jewel Case) */
@@ -4494,15 +4495,16 @@ body.fullscreen-active::-webkit-scrollbar {
   cursor: pointer;
   margin: 0;
   flex-shrink: 0;
+  will-change: transform, opacity;
   box-shadow: 
     0 20px 50px -10px rgba(0, 0, 0, 0.85),
     0 8px 16px -5px rgba(0, 0, 0, 0.6),
     inset 0 0 0 1px rgba(255, 255, 255, 0.16);
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition: translate 0.3s ease, box-shadow 0.3s ease;
 }
 
 .jewel-case-box:hover {
-  transform: translateY(-2px);
+  translate: 0 -2px;
   box-shadow: 
     0 25px 60px -10px rgba(0, 0, 0, 0.9),
     0 10px 20px -5px rgba(0, 0, 0, 0.7),
@@ -4611,10 +4613,12 @@ body.fullscreen-active::-webkit-scrollbar {
   left: var(--immersive-jewel-w);
   right: auto;
   top: 50%;
-  transform: translate(-50%, -50%);
+  margin-left: calc(var(--immersive-cd-size) / -2);
+  margin-top: calc(var(--immersive-cd-size) / -2);
   width: var(--immersive-cd-size);
   height: var(--immersive-cd-size);
   z-index: 2;
+  will-change: transform, opacity;
   filter: drop-shadow(0 15px 30px rgba(0, 0, 0, 0.75));
   flex-shrink: 0;
 }
@@ -4630,12 +4634,22 @@ body.fullscreen-active::-webkit-scrollbar {
   box-shadow: 
     0 0 0 1px rgba(255, 255, 255, 0.18),
     inset 0 0 25px rgba(0, 0, 0, 0.35);
-  /* Clockwise rotation (~7.5s) */
+  /* Clockwise rotation (~7.5s) fallback when JS inertia isn't attached */
   animation: cdSpinClockwise 7.5s linear infinite;
 }
 
 .immersive-cd-disc.paused {
   animation-play-state: paused;
+}
+
+.immersive-cd-disc.motion-spin-managed {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .immersive-cd-disc {
+    animation: none;
+  }
 }
 
 @keyframes cdSpinClockwise {
@@ -5202,7 +5216,8 @@ body.fullscreen-active::-webkit-scrollbar {
   left: var(--immersive-jewel-w);
   right: auto;
   top: 50%;
-  transform: translate(-50%, -50%);
+  margin-left: calc(var(--immersive-cd-size) / -2);
+  margin-top: calc(var(--immersive-cd-size) / -2);
   width: var(--immersive-cd-size);
   height: var(--immersive-cd-size);
 }
