@@ -3018,6 +3018,9 @@
     if (willOpen && window.PlayerMotion && typeof window.PlayerMotion.animateQueueOpen === 'function') {
       window.PlayerMotion.animateQueueOpen(queueList);
     }
+    if (willOpen && window.WalleBot) {
+      window.WalleBot.notify('queue_open', { count: queue.length });
+    }
   });
 
   closeQueueBtn.addEventListener('click', () => {
@@ -3315,6 +3318,9 @@
     checkCustomPreset();
     updateEqActiveState();
     saveEqSettings();
+    if (index <= 2 && eqEnabled && val >= 3 && window.WalleBot) {
+      window.WalleBot.notify('eq_boost', { bassDb: val, isHighBass: true });
+    }
   }
 
   function setPreampGain(val) {
@@ -3329,6 +3335,9 @@
     checkCustomPreset();
     updateEqActiveState();
     saveEqSettings();
+    if (eqEnabled && val >= 3 && window.WalleBot) {
+      window.WalleBot.notify('eq_boost', { bassDb: val, isHighBass: true });
+    }
   }
 
   function checkCustomPreset() {
@@ -3387,6 +3396,9 @@
 
     updateEqActiveState();
     saveEqSettings();
+    if (window.WalleBot) {
+      window.WalleBot.notify('eq_toggle', { enabled });
+    }
     showToast(enabled ? 'Equalizer: Active' : 'Equalizer: Bypassed');
   }
 
@@ -3413,12 +3425,14 @@
     if (eqModal) {
       eqModal.style.display = 'flex';
       renderEqBands();
+      if (window.WalleBot) window.WalleBot.notify('eq_open');
     }
   }
 
   function closeEqModal() {
     if (eqModal) {
       eqModal.style.display = 'none';
+      if (window.WalleBot) window.WalleBot.notify('eq_close');
     }
   }
 
@@ -5563,6 +5577,7 @@
       immersiveLayoutToggleBtn.addEventListener('click', () => {
         const nextMode = (immersiveLayoutMode === 'side-by-side') ? 'centered' : 'side-by-side';
         setImmersiveLayoutMode(nextMode, { animate: true });
+        if (window.WalleBot) window.WalleBot.notify('layout_change');
         showToast(nextMode === 'side-by-side' ? 'Layout: Side-by-Side (5.3.20)' : 'Layout: Centered (5.3.21)');
       });
     }
@@ -5695,7 +5710,61 @@
     initImmersivePlayer();
 
     if (window.WalleBot && typeof window.WalleBot.init === 'function') {
+      if (typeof window.WalleBot.setAudioProbe === 'function') {
+        let walleFreqBuf = null;
+        window.WalleBot.setAudioProbe(() => {
+          const active = Boolean(isPlaying && !audio.paused);
+          if (!active) return { active: false, bass: 0, mid: 0 };
+          if (!analyser) return { active: true, bass: null, mid: null };
+
+          if (!walleFreqBuf || walleFreqBuf.length !== analyser.frequencyBinCount) {
+            walleFreqBuf = new Uint8Array(analyser.frequencyBinCount);
+          }
+          analyser.getByteFrequencyData(walleFreqBuf);
+
+          let bassSum = 0;
+          let midSum = 0;
+          const bassBins = Math.min(5, walleFreqBuf.length);
+          const midEnd = Math.min(13, walleFreqBuf.length);
+          for (let i = 0; i < bassBins; i++) bassSum += walleFreqBuf[i];
+          for (let i = bassBins; i < midEnd; i++) midSum += walleFreqBuf[i];
+
+          if (bassSum === 0 && midSum === 0) {
+            return { active: true, bass: null, mid: null };
+          }
+          return {
+            active: true,
+            bass: bassSum / (bassBins * 255),
+            mid: midEnd > bassBins ? midSum / ((midEnd - bassBins) * 255) : 0
+          };
+        });
+      }
       window.WalleBot.init();
+
+      if (tracksTbody) {
+        let walleHoverTimer = null;
+        let walleHoveredId = null;
+        tracksTbody.addEventListener('mouseover', (e) => {
+          const row = e.target.closest('tr[data-id]');
+          const trackId = row ? row.dataset.id : null;
+          if (!trackId || trackId === walleHoveredId) return;
+          walleHoveredId = trackId;
+          if (walleHoverTimer) clearTimeout(walleHoverTimer);
+          walleHoverTimer = setTimeout(() => {
+            const track = catalog.find(t => t.id === trackId);
+            if (track && window.WalleBot) {
+              window.WalleBot.notify('row_hover', track);
+            }
+          }, 1100);
+        });
+        tracksTbody.addEventListener('mouseleave', () => {
+          walleHoveredId = null;
+          if (walleHoverTimer) {
+            clearTimeout(walleHoverTimer);
+            walleHoverTimer = null;
+          }
+        });
+      }
     }
 
     updateViewTabs({ immediate: true });

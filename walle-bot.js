@@ -38,17 +38,37 @@
   // State shared with app.js
   let catalogRef = [];
   let playTrackCallback = null;
+  let audioProbeFn = null;
   let liveState = {
     isPlaying: false,
     currentTrack: null
   };
 
   let isParked = localStorage.getItem(STORAGE_PARKED_KEY) === 'true';
+  let isNapping = false;
+  let lastActiveAt = performance.now();
+  const NAP_IDLE_MS = 45000;
+  let beatEnergy = 0;
+  let prevRawBass = 0;
+  let lastBeatBounceAt = 0;
+  let tremorUntil = 0;
+  let lastBassQuipAt = 0;
+  let startledTimer = null;
+  let hardThrowTimes = [];
+  let throwStreak = 0;
+  let zeroGUntil = 0;
+  let chaseUntil = 0;
+  let wallHangTimes = [];
+  let lastRowHoverAt = 0;
+  let lastCdWatchAt = 0;
 
   // DOM refs
   let layerEl = null;
   let botWrap = null;
   let botBtn = null;
+  let wandBtn = null;
+  let headEl = null;
+  let ledEls = [];
   let bubbleEl = null;
   let msgEl = null;
   let suggestBtn = null;
@@ -56,6 +76,11 @@
   let wakeBtn = null;
   let liveRegion = null;
   let pupilEls = [];
+  let suppressNextTrackPlaySpeak = false;
+  let lastLoreText = '';
+  let humTimer = null;
+  let nextHumAt = performance.now() + randRange(28000, 52000);
+  let lastHumLine = '';
 
   // Physics state
   const phys = {
@@ -123,18 +148,25 @@
     return BOT_SIZE_DESKTOP;
   }
 
+  function isEqOpen() {
+    const eqModal = document.getElementById('eqModal');
+    return Boolean(eqModal && eqModal.style.display === 'flex');
+  }
+
   function isOverlayBlockingPlayerBar() {
     const landing = document.getElementById('landingOverlay');
     const immersive = document.getElementById('immersivePlayerOverlay');
     const landingVisible = landing && !landing.classList.contains('dismissed');
     const immersiveVisible =
       immersive && immersive.classList.contains('active') && immersive.style.display !== 'none';
-    return landingVisible || immersiveVisible;
+    return landingVisible || immersiveVisible || isEqOpen();
   }
 
   function isElementActuallyVisible(el) {
     if (!el || !el.isConnected) return false;
     if (el.closest('.landing-overlay.dismissed')) return false;
+    const eq = el.closest('#eqModal');
+    if (eq && eq.style.display !== 'flex') return false;
     const immersive = el.closest('#immersivePlayerOverlay');
     if (immersive && (!immersive.classList.contains('active') || immersive.style.display === 'none')) {
       return false;
@@ -168,7 +200,9 @@
       immersive && immersive.classList.contains('active') && immersive.style.display !== 'none';
 
     let selectors = [];
-    if (immersiveVisible) {
+    if (isEqOpen()) {
+      selectors = ['.eq-panel'];
+    } else if (immersiveVisible) {
       selectors = ['#jewelCaseBox', '.immersive-progress-group'];
     } else if (landingVisible) {
       selectors = [
@@ -241,21 +275,49 @@
     layerEl.innerHTML = `
       <div id="walleLiveRegion" class="visually-hidden" aria-live="polite"></div>
       <div id="walleBotWrap" class="walle-bot-wrap">
+        <div class="walle-zzz" aria-hidden="true"><span>z</span><span>Z</span><span>z</span></div>
+        <div class="walle-hum-notes" aria-hidden="true"><span>♪</span><span>♫</span><span>♪</span></div>
+        <div class="walle-alert-pop" aria-hidden="true">❗</div>
         <button
           type="button"
           id="walleBotBtn"
           class="walle-bot-btn"
           aria-label="Wall-E music bot. Click for music advice, drag to toss, or use arrow keys to move."
-          title="Wall-E • Click to chat, drag to throw!"
+          title="Wall-E • Click to chat, drag to throw, touch wand for Vibe Me!"
         >
           <svg class="walle-svg" viewBox="0 0 44 44" width="100%" height="100%" aria-hidden="true">
-            <!-- Left & Right Arms -->
+            <defs>
+              <linearGradient id="walleWandStickGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#6b4226" />
+                <stop offset="78%" stop-color="#a855f7" />
+                <stop offset="100%" stop-color="#fde047" />
+              </linearGradient>
+              <radialGradient id="walleWandGlowGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95" />
+                <stop offset="55%" stop-color="#a855f7" stop-opacity="0.45" />
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+
+            <!-- Left Arm -->
             <g class="walle-arm walle-arm-l">
               <rect x="3" y="21" width="5" height="3.2" rx="1.4" fill="#94a3b8" />
               <path d="M2 20.5 L4.5 19 L4.5 25 L2 23.5 Z" fill="#cbd5e1" />
             </g>
+            <!-- Right Arm holding Magic Vibe Wand -->
             <g class="walle-arm walle-arm-r">
-              <rect x="36" y="21" width="5" height="3.2" rx="1.4" fill="#94a3b8" />
+              <rect x="36" y="21" width="4.5" height="3.2" rx="1.4" fill="#94a3b8" />
+              <g class="walle-wand">
+                <circle class="walle-wand-halo" cx="49.5" cy="9" r="5.5" fill="url(#walleWandGlowGrad)" />
+                <line x1="38.8" y1="25.2" x2="49.2" y2="9.4" stroke="url(#walleWandStickGrad)" stroke-width="2" stroke-linecap="round" />
+                <line x1="47.2" y1="12.5" x2="49.2" y2="9.4" stroke="#facc15" stroke-width="2.2" stroke-linecap="round" />
+                <!-- 4-point Star Tip -->
+                <path class="walle-wand-star" d="M49.5 4.3 L50.8 7.7 L54.2 9 L50.8 10.3 L49.5 13.7 L48.2 10.3 L44.8 9 L48.2 7.7 Z" fill="#fde047" stroke="#f59e0b" stroke-width="0.45" />
+                <!-- Magic Sparkles -->
+                <circle class="walle-wand-spark s1" cx="44.8" cy="6.2" r="0.9" fill="#38bdf8" />
+                <circle class="walle-wand-spark s2" cx="53.6" cy="13.2" r="0.85" fill="#e879f9" />
+                <circle class="walle-wand-spark s3" cx="52.8" cy="5.4" r="0.7" fill="#ffffff" />
+              </g>
               <path d="M42 20.5 L39.5 19 L39.5 25 L42 23.5 Z" fill="#cbd5e1" />
             </g>
 
@@ -299,8 +361,23 @@
               <circle cx="30.5" cy="36.5" r="1.1" fill="#64748b" />
               <circle cx="33.8" cy="36.5" r="1.4" fill="#94a3b8" />
             </g>
+
+            <!-- Soft-Landing Hover Thrusters -->
+            <g class="walle-thrusters">
+              <polygon points="9,40 14,40 11.5,45.5" fill="#38bdf8" />
+              <polygon points="10.2,40 12.8,40 11.5,43.5" fill="#e0f2fe" />
+              <polygon points="30,40 35,40 32.5,45.5" fill="#38bdf8" />
+              <polygon points="31.2,40 33.8,40 32.5,43.5" fill="#e0f2fe" />
+            </g>
           </svg>
         </button>
+        <button
+          type="button"
+          id="walleWandBtn"
+          class="walle-wand-btn"
+          aria-label="Magic Vibe Wand. Touch to play a random lossless gem."
+          title="Magic Vibe Wand ✨ Touch for a random lossless gem!"
+        ></button>
       </div>
 
       <div id="walleSpeechBubble" class="walle-speech-bubble" role="status" aria-live="polite" style="display: none;">
@@ -308,7 +385,9 @@
           <span class="walle-msg" id="walleMsg"></span>
           <button type="button" id="walleSleepBtn" class="walle-sleep-btn" title="Park / Hide Wall-E" aria-label="Park Wall-E bot">✕</button>
         </div>
-        <button type="button" id="walleSuggestBtn" class="walle-suggest-btn" style="display: none;"></button>
+        <div class="walle-bubble-actions">
+          <button type="button" id="walleSuggestBtn" class="walle-suggest-btn" style="display: none;"></button>
+        </div>
       </div>
 
       <button type="button" id="walleWakeBtn" class="walle-wake-btn" title="Wake Wall-E Bot" aria-label="Wake Wall-E Bot" style="display: none;">
@@ -320,6 +399,9 @@
 
     botWrap = document.getElementById('walleBotWrap');
     botBtn = document.getElementById('walleBotBtn');
+    wandBtn = document.getElementById('walleWandBtn');
+    headEl = layerEl.querySelector('.walle-head');
+    ledEls = Array.from(layerEl.querySelectorAll('.walle-led-1, .walle-led-2, .walle-led-3'));
     bubbleEl = document.getElementById('walleSpeechBubble');
     msgEl = document.getElementById('walleMsg');
     suggestBtn = document.getElementById('walleSuggestBtn');
@@ -432,8 +514,163 @@
     return source[Math.floor(Math.random() * source.length)] || null;
   }
 
+  // =========================================================================
+  // BD Band Culture: Deep-Cut Fun Facts & Bangla Band Brainrot Lore
+  // =========================================================================
+  const BD_GENERAL_LORE = [
+    'Miles lore: Shafin Ahmed sang "Firiye Dao" with a severe cold — planned to re-record, kept the raspy scratch take instead 🎙️🔥',
+    'AB tone myth: Ayub Bachchu’s 90s "Sei Tumi" sustain came from pushing modest Dhaka studio solid-state amps & stock pedals to redline ⚡🎸',
+    'One-take chaos: early Warfaze ("Bose Achi Eka") had no pitch correction — miss a cue at min 5 & the tape rewound to 0:00 📼💀',
+    'Literary rock: Artcell’s 16-min "Oniket Prantor" weaves direct nods to Jibanananda Das’s "Banalata Sen" 📖🔥',
+    'Campus jam trap: 1 guy starts 16-min "Oniket Prantor" on a detuned acoustic, loses steam by min 6, & mumbles the solo 😭🎸',
+    'Underground tape lore: Black, Cryptic Fate & Aurthohin blew up on dubbed TDK cassettes in Elephant Road & New Market — often miscredited by hand 📼',
+    '"Boka Manush" syndrome: every Dhaka guy with a 3,500 BDT Science Lab acoustic playing on a 2 AM rooftop staring at the ceiling fan 🥀',
+    'Comment-section war: 2012 Tahsan/Habib/Black heartbreak nostalgia vs Gen-Z "bhai ki chilo eta" slowed+reverb rain edits 😭💔',
+    'Bassbaba Sumon lore: survived multiple near-death health battles & returned with a 5-string bass — literal unkillable anime final boss 🎸👑',
+    'Delulu check: thinking Black’s "Uthshober Por" came out 5 years ago (it was 2003). Jon Kabir refuses to age while we have back pain 💀',
+    'Dhaka Monsoon Trigger: 1 drop of rain forces 40% of the city to queue Artcell, Meghdal, or Shironamhin under a rickshaw hood 🌧️🎶',
+    '2000s Underground lore: Rockstrata, Metal Maze & Powersurge melted Dhaka studio amps long before lossless FLAC existed 🤘🔥',
+    'Stoic Bliss & Fuad lore: had every Nokia 3310 & Sony Ericsson Walkman phone in Dhaka on an absolute chokehold 📱🔊',
+    'Dhaka audiophile truth nuke: physical CD rippers on Soulseek, Telegram & TBD literally saved Bangla rock from disc rot 💿✨'
+  ];
+
+  const BD_ARTIST_LORE = [
+    {
+      match: /artcell|oniket|dhushor|onno shomoy/i,
+      facts: [
+        'Artcell lore: 16-min "Oniket Prantor" weaves direct nods to Jibanananda Das’s "Banalata Sen" — literal prog-rock poetry 📖🔥',
+        'Every campus jam has 1 guy attempting all 16 mins of "Oniket Prantor" on a detuned acoustic & mumbling the solo at min 6 😭',
+        'Dhaka Monsoon Trigger: 1 drop of rain = instant "Dhushor Shomoy" queue under a rickshaw hood 🌧️🎸'
+      ]
+    },
+    {
+      match: /ayub bachchu|lrb|sei tumi|cholo bodle/i,
+      facts: [
+        'AB tone myth: fans hunted boutique amps for "Sei Tumi" — he really just clipped local Dhaka solid-state amps past redline 🎸⚡',
+        'Ayub Bachchu studio lore: stock distortion pedals pushed to their clipping limits = pure 90s Dhaka analog magic 🔥'
+      ]
+    },
+    {
+      match: /warfaze|bose achi|obak|pothchola|jibondhara/i,
+      facts: [
+        'Warfaze one-take chaos: Babna & Tipu had to nail 7-min takes on "Bose Achi Eka" — miss 1 cue at min 5 & tape rewound to 0:00 📼',
+        'No pitch-correction, no DAW comping — early Warfaze albums were pure analog studio endurance tests 🤘🔥'
+      ]
+    },
+    {
+      match: /black|jon kabir|uthshober|amar prithibi/i,
+      facts: [
+        'Collective delulu: thinking Black’s "Uthshober Por" dropped 5 years ago (it was 2003) while Jon Kabir refuses to age 💀🥀',
+        'Black lore: from Elephant Road TDK cassettes to 2012 YouTube heartbreak edits — zero skips on "Amar Prithibi" 🔥'
+      ]
+    },
+    {
+      match: /aurthohin|bassbaba|sumon|aushomapto|trimatrik/i,
+      facts: [
+        'Bassbaba Sumon lore: survived multiple near-death battles & returned with a 5-string bass — unkillable anime final boss aura 🎸👑',
+        'Aurthohin trivia: "Aushomapto" & "Trimatrik" still rattle subwoofers across Dhaka 20+ years later 🔊'
+      ]
+    },
+    {
+      match: /cryptic fate|arbovirus|vibe|powersurge|metal maze|severe dementia|rockstarta/i,
+      facts: [
+        '2000s Dhaka metal lore: Cryptic Fate, Powersurge & Metal Maze were out here melting local amps on pure passion 🤘⚡',
+        'Arbovirus "64min53sec" & Vibe "Chena Jogot": literal canon events in Bangladeshi underground rock 🔥'
+      ]
+    },
+    {
+      match: /ashes|boka manush/i,
+      facts: [
+        '"Boka Manush" syndrome: buying a 3,500 BDT acoustic at Science Lab & playing on a 2 AM Dhaka rooftop staring at the ceiling fan 😭🎸'
+      ]
+    },
+    {
+      match: /tahsan|habib|meghdal|shironamhin|arnob/i,
+      facts: [
+        'Dhaka Monsoon Trigger: 1 raindrop = 40% of the city queuing Meghdal, Shironamhin, or Arnob under a rickshaw hood 🌧️',
+        'Comment-section lore: 2012 Tahsan & Habib nostalgia clashing with Gen-Z "bhai ki chilo eta" rain-loop edits 💔😭'
+      ]
+    },
+    {
+      match: /agontuk|charpotro|lokayot|bonno|din bodol|jhalmuri/i,
+      facts: [
+        'Underground cassette lore: Agontuk & mixed album bootlegs in Elephant Road had hand-written tracklists with hilariously wrong band names 📼💀'
+      ]
+    },
+    {
+      match: /miles|firiye\s*dao|nei obhimaan/i,
+      facts: [
+        'Miles lore: Shafin Ahmed sang "Firiye Dao" with a severe cold — planned to re-record, kept the raspy scratch take instead 🎙️🔥'
+      ]
+    },
+    {
+      match: /stoic bliss|fuad|abar jigay/i,
+      facts: [
+        'Stoic Bliss & Fuad lore: had every Nokia 3310 & Sony Ericsson Walkman phone in Dhaka on an absolute chokehold 📱🔊'
+      ]
+    },
+    {
+      match: /james|nagar baul|azam khan/i,
+      facts: [
+        '90s Guru & Nagar Baul lore: cassette decks and open-air Dhaka concerts distorted to oblivion on pure crowd energy 🎸🔥'
+      ]
+    }
+  ];
+
+  let usedLoreSet = new Set();
+
+  function pickNonRepeating(facts) {
+    if (!facts || facts.length === 0) return null;
+    const candidates = facts.length > 1 ? facts.filter((f) => f !== lastLoreText) : facts;
+    const chosen = pick(candidates);
+    lastLoreText = chosen;
+    return chosen;
+  }
+
+  function getMatchingArtistLore(track, options = {}) {
+    if (!track) return null;
+    const hay = `${track.artist || ''} ${track.album || ''} ${track.title || ''}`;
+    for (const group of BD_ARTIST_LORE) {
+      if (group.match.test(hay)) {
+        const freshArtist = group.facts.filter((f) => !usedLoreSet.has(f));
+        if (freshArtist.length > 0) {
+          const chosen = pickNonRepeating(freshArtist);
+          usedLoreSet.add(chosen);
+          return { text: chosen, isFresh: true };
+        }
+        if (options.allowRepeat) {
+          const chosen = pickNonRepeating(group.facts);
+          return { text: chosen, isFresh: false };
+        }
+      }
+    }
+    return null;
+  }
+
+  function getLoreFact(track = liveState.currentTrack) {
+    const matched = getMatchingArtistLore(track, { allowRepeat: false });
+    if (matched && Math.random() < 0.78) {
+      return matched.text;
+    }
+
+    let pool = BD_GENERAL_LORE.filter((f) => !usedLoreSet.has(f));
+    if (pool.length === 0) {
+      usedLoreSet.clear();
+      pool = BD_GENERAL_LORE;
+    }
+    const chosen = pickNonRepeating(pool);
+    usedLoreSet.add(chosen);
+    return chosen;
+  }
+
   function speakRandomContextLine(preferSuggestion = false) {
     const t = liveState.currentTrack;
+
+    // 32% chance to drop a BD Band deep-cut fun fact / lore!
+    if (!preferSuggestion && Math.random() < 0.34) {
+      speak(getLoreFact(t), { force: true, mood: 'happy', durationMs: 8500 });
+      return;
+    }
 
     if (preferSuggestion && catalogRef.length > 0) {
       const sug = pickSuggestedTrack();
@@ -528,7 +765,73 @@
     }
   }
 
+  function markActive() {
+    lastActiveAt = performance.now();
+  }
+
+  function enterNapMode() {
+    if (isNapping || isParked || !botWrap) return;
+    isNapping = true;
+    phys.vx = 0;
+    phys.vy = 0;
+    if (humTimer) {
+      clearTimeout(humTimer);
+      humTimer = null;
+    }
+    botWrap.classList.remove('is-humming');
+    botWrap.classList.add('is-napping');
+    if (headEl) headEl.style.transform = '';
+    ledEls.forEach((led) => {
+      led.style.opacity = '';
+      led.style.transform = '';
+    });
+    speak(
+      pick([
+        'battery at 1%... no FLAC detected, entering nap mode 🪫💤',
+        'low battery unc... wake me when the bass drops 💤'
+      ]),
+      { force: true }
+    );
+  }
+
+  function wakeFromNap(startle = true) {
+    markActive();
+    if (!isNapping || !botWrap) return;
+    isNapping = false;
+    botWrap.classList.remove('is-napping');
+
+    if (startle && !prefersReducedMotion()) {
+      botWrap.classList.add('is-startled');
+      if (startledTimer) clearTimeout(startledTimer);
+      startledTimer = setTimeout(() => {
+        if (botWrap) botWrap.classList.remove('is-startled');
+      }, 900);
+
+      if (phys.state === 'ground') {
+        phys.vy = -250;
+        phys.state = 'air';
+        phys.surface = null;
+      }
+      phys.scaleX = 0.86;
+      phys.scaleY = 1.18;
+
+      speak(
+        pick([
+          '❗ WHOA— WE BACK?! locked in!! 🔥',
+          '*reboots at 100%* aura restored ⚡',
+          'i wasn’t sleeping, i was buffering 💀'
+        ]),
+        { force: true, mood: 'happy' }
+      );
+    }
+  }
+
   function handleBotClick() {
+    if (isNapping) {
+      wakeFromNap(true);
+      return;
+    }
+    markActive();
     // Cheerful little hop on click
     if (phys.state === 'ground') {
       phys.vy = -280;
@@ -552,7 +855,14 @@
     localStorage.setItem(STORAGE_PARKED_KEY, String(parked));
     if (parked) {
       hideBubble();
-      if (botWrap) botWrap.style.display = 'none';
+      if (humTimer) {
+        clearTimeout(humTimer);
+        humTimer = null;
+      }
+      if (botWrap) {
+        botWrap.classList.remove('is-humming');
+        botWrap.style.display = 'none';
+      }
       if (wakeBtn) wakeBtn.style.display = 'flex';
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
@@ -605,6 +915,8 @@
       const dxTotal = e.clientX - pointer.startX;
       const dyTotal = e.clientY - pointer.startY;
       if (!pointer.dragging && Math.hypot(dxTotal, dyTotal) > 4) {
+        if (isNapping) wakeFromNap(false);
+        markActive();
         pointer.dragging = true;
         phys.state = 'drag';
         phys.surface = null;
@@ -671,15 +983,39 @@
       phys.surface = null;
 
       if (speed > 760) {
-        speak(
-          pick([
-            'WEEEE— WHY WOULD U YEET ME 😭💀',
-            'my gyroscopes are cooked, i’m about to crash out 🥀',
-            'L+Ratio + zero rizz for throwing a clanker 🚨',
-            'bro really hit a six-seven throw on me 😭'
-          ]),
-          { force: true, mood: 'shocked' }
-        );
+        const now = performance.now();
+        throwStreak += 1;
+        hardThrowTimes = hardThrowTimes.filter((t) => now - t < 12000);
+        hardThrowTimes.push(now);
+
+        if (hardThrowTimes.length >= 3 && !prefersReducedMotion()) {
+          // 3 hard throws in 12s -> Zero-G DVD-Logo Mode!
+          hardThrowTimes = [];
+          phys.state = 'zero-g';
+          zeroGUntil = now + 6500;
+          phys.vx = (phys.vx >= 0 ? 1 : -1) * clamp(Math.abs(phys.vx) * 0.35, 190, 290);
+          phys.vy = (phys.vy >= 0 ? 1 : -1) * clamp(Math.abs(phys.vy) * 0.35, 170, 260);
+          speak('MY GRAVITY MODULE IS COOKED!! 🚀💀', {
+            force: true,
+            mood: 'shocked',
+            durationMs: 4200
+          });
+        } else if (throwStreak > 0 && throwStreak % 5 === 0) {
+          speak(`${throwStreak}x yeet survival streak — built different 🤖🔥`, {
+            force: true,
+            mood: 'shocked'
+          });
+        } else {
+          speak(
+            pick([
+              'WEEEE— WHY WOULD U YEET ME 😭💀',
+              'my gyroscopes are cooked, i’m about to crash out 🥀',
+              'L+Ratio + zero rizz for throwing a clanker 🚨',
+              'bro really hit a six-seven throw on me 😭'
+            ]),
+            { force: true, mood: 'shocked' }
+          );
+        }
       }
     }
 
@@ -721,18 +1057,29 @@
 
       if (dir) {
         e.preventDefault();
+        if (isNapping) wakeFromNap(false);
+        markActive();
         renderBotTransform();
         positionBubble();
         announceMove(`Wall-E moved ${dir}`);
       }
     });
 
-    // Cursor tracking for expressive binocular eyes
+    // Cursor tracking + Laser-Chase trigger
     document.addEventListener(
       'pointermove',
       (e) => {
         pointer.mouseX = e.clientX;
         pointer.mouseY = e.clientY;
+
+        if (!e.shiftKey || isParked || pointer.dragging || prefersReducedMotion()) return;
+        const size = getBotSize();
+        const dist = Math.hypot(e.clientX - (phys.x + size / 2), e.clientY - (phys.y + size / 2));
+        if (phys.state === 'ground' && dist < 340) {
+          if (isNapping) wakeFromNap(false);
+          markActive();
+          chaseUntil = performance.now() + 2000;
+        }
       },
       { passive: true }
     );
@@ -758,6 +1105,54 @@
         if (suggestedTrack && typeof playTrackCallback === 'function') {
           playTrackCallback(suggestedTrack.id);
           speak(`locked in "${suggestedTrack.title}" 🔥 enjoy!`, { force: true, mood: 'happy' });
+        }
+      });
+    }
+
+    if (wandBtn) {
+      let wandCastTimer = null;
+      wandBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      wandBtn.addEventListener('pointerenter', () => {
+        if (botWrap) botWrap.classList.add('wand-hover');
+      });
+      wandBtn.addEventListener('pointerleave', () => {
+        if (botWrap) botWrap.classList.remove('wand-hover');
+      });
+      wandBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isNapping) wakeFromNap(false);
+        markActive();
+        if (botWrap) {
+          botWrap.classList.add('is-casting');
+          if (wandCastTimer) clearTimeout(wandCastTimer);
+          wandCastTimer = setTimeout(() => {
+            if (botWrap) botWrap.classList.remove('is-casting');
+          }, 750);
+        }
+
+        const pickTrack = pickSuggestedTrack();
+        if (pickTrack && typeof playTrackCallback === 'function') {
+          if (phys.state === 'ground') {
+            phys.vy = -340;
+            phys.vx = randRange(-90, 90);
+            phys.state = 'air';
+            phys.surface = null;
+          }
+          phys.scaleX = 0.86;
+          phys.scaleY = 1.18;
+          suppressNextTrackPlaySpeak = true;
+          playTrackCallback(pickTrack.id);
+          speak(`✨ VIBE WAND: "${pickTrack.title}" — ${pickTrack.artist} 🪄🔥`, {
+            force: true,
+            mood: 'happy'
+          });
+        } else {
+          speak('still loading the FLAC vault... touch my wand in a sec ✨', {
+            force: true,
+            mood: 'happy'
+          });
         }
       });
     }
@@ -850,6 +1245,10 @@
 
   function chooseNextBehavior(now) {
     phys.nextActionAt = now + randRange(2200, 5200);
+    if (isNapping) {
+      phys.vx = 0;
+      return;
+    }
     const { vw } = getViewport();
     const size = getBotSize();
 
@@ -935,15 +1334,84 @@
     phys.scaleX += (1 - phys.scaleX) * Math.min(1, dt * 12);
     phys.scaleY += (1 - phys.scaleY) * Math.min(1, dt * 12);
 
+    function recordWallHangCombo(now) {
+      wallHangTimes = wallHangTimes.filter((t) => now - t < 14000);
+      wallHangTimes.push(now);
+      if (wallHangTimes.length >= 3) {
+        const count = wallHangTimes.length;
+        if (count === 3 || count === 5 || count % 5 === 0) {
+          speak(`${count}x spider-clanker combo!! infinite aura 🕷️🔥`, {
+            force: true,
+            mood: 'happy'
+          });
+          return true;
+        }
+      }
+      return false;
+    }
+
     if (phys.state !== 'drag') {
-      if (now >= phys.nextActionAt) {
+      if (phys.state !== 'zero-g' && now >= phys.nextActionAt) {
         chooseNextBehavior(now);
       }
 
-      if (phys.state === 'air') {
+      if (phys.state === 'zero-g') {
+        phys.x += phys.vx * dt;
+        phys.y += phys.vy * dt;
+        phys.rot += 115 * dt;
+
+        if (phys.x <= 0) {
+          phys.x = 0;
+          phys.vx = Math.abs(phys.vx);
+          phys.scaleX = 1.08;
+          phys.scaleY = 0.92;
+        } else if (phys.x >= vw - size) {
+          phys.x = vw - size;
+          phys.vx = -Math.abs(phys.vx);
+          phys.scaleX = 1.08;
+          phys.scaleY = 0.92;
+        }
+
+        if (phys.y <= 0) {
+          phys.y = 0;
+          phys.vy = Math.abs(phys.vy);
+          phys.scaleX = 0.92;
+          phys.scaleY = 1.08;
+        } else if (phys.y >= floorY - size) {
+          phys.y = floorY - size;
+          phys.vy = -Math.abs(phys.vy);
+          phys.scaleX = 0.92;
+          phys.scaleY = 1.08;
+        }
+
+        if (now >= zeroGUntil) {
+          phys.state = 'air';
+          phys.surface = null;
+          speak('*gravity restored* oof my treads 💀', { force: true });
+        }
+      } else if (phys.state === 'air') {
         const prevY = phys.y;
         phys.vy += GRAVITY * dt;
         phys.vx *= Math.pow(0.994, dt * 60);
+
+        // Hover-thruster soft landing when dropping fast close to a surface/floor
+        let isThrusting = false;
+        if (phys.vy > 260) {
+          const botBottom = phys.y + size;
+          const centerX = phys.x + size / 2;
+          let nearestTop = floorY;
+          for (const surf of phys.surfaces) {
+            if (centerX >= surf.left + 4 && centerX <= surf.right - 4 && surf.top > botBottom) {
+              if (surf.top < nearestTop) nearestTop = surf.top;
+            }
+          }
+          const distToSurface = nearestTop - botBottom;
+          if (distToSurface > 10 && distToSurface <= 95) {
+            isThrusting = true;
+            phys.vy -= 560 * dt;
+          }
+        }
+        botWrap.classList.toggle('is-thrusting', isThrusting);
 
         phys.x += phys.vx * dt;
         phys.y += phys.vy * dt;
@@ -977,7 +1445,7 @@
             phys.nextActionAt = now + randRange(2400, 4800);
             phys.scaleX = 1.06;
             phys.scaleY = 0.94;
-            if (Math.random() < 0.38) {
+            if (!recordWallHangCombo(now) && Math.random() < 0.35) {
               speak(
                 pick([
                   'spider-clanker mode locked in 🕷️',
@@ -999,7 +1467,7 @@
             phys.nextActionAt = now + randRange(2400, 4800);
             phys.scaleX = 1.06;
             phys.scaleY = 0.94;
-            if (Math.random() < 0.38) {
+            if (!recordWallHangCombo(now) && Math.random() < 0.35) {
               speak(
                 pick([
                   'who is this diva? just me vibing on the wall ✨',
@@ -1096,6 +1564,32 @@
           phys.state = 'air';
           phys.surface = null;
         } else {
+          // Cursor Laser-Chase along current surface
+          if (now < chaseUntil && !isNapping) {
+            const dx = pointer.mouseX - (phys.x + size / 2);
+            if (Math.abs(dx) > 12) {
+              phys.facing = Math.sign(dx);
+              phys.vx = phys.facing * clamp(Math.abs(dx) * 2.2, 115, 275);
+            } else {
+              phys.vx *= 0.65;
+            }
+          } else if (surf.el && surf.el.id === 'jewelCaseBox') {
+            // CD Disc Watch: face right toward the spinning CD disc!
+            if (Math.abs(phys.vx) < 8) {
+              phys.facing = 1;
+              if (now - lastCdWatchAt > 16000 && Math.random() < 0.015) {
+                lastCdWatchAt = now;
+                speak(
+                  pick([
+                    'watching the CD spin at 1411kbps, peak flow state 💿',
+                    'don’t mind me, just guarding the jewel case ✨'
+                  ]),
+                  { mood: 'happy' }
+                );
+              }
+            }
+          }
+
           phys.x += phys.vx * dt;
           phys.rot += (0 - phys.rot) * Math.min(1, dt * 14);
 
@@ -1175,26 +1669,159 @@
       phys.y = clamp(phys.y, 0, Math.max(0, floorY - size));
     }
 
-    // Tread animation state class
+    // Sleepy "Low-Battery" Nap trigger after 45s of silence & idle
+    if (
+      !liveState.isPlaying &&
+      !isNapping &&
+      !pointer.active &&
+      phys.state === 'ground' &&
+      now - lastActiveAt >= NAP_IDLE_MS
+    ) {
+      enterNapMode();
+    }
+
+    // Equalizer Bass-Boost physical tremor
+    let renderXOffset = 0;
+    let renderYOffset = 0;
+    if (now < tremorUntil && !prefersReducedMotion()) {
+      renderXOffset = Math.sin(now * 0.09) * 2.4;
+      renderYOffset = Math.cos(now * 0.13) * 1.4;
+    }
+
+    // Beat-Synced Headbanging (live Web Audio bass energy or groove fallback)
+    if (headEl) {
+      if (liveState.isPlaying && !isNapping && phys.state !== 'drag' && !prefersReducedMotion()) {
+        const probe = audioProbeFn ? audioProbeFn() : null;
+        let rawBass = 0;
+        let rawMid = 0;
+        if (probe && probe.active) {
+          if (typeof probe.bass === 'number') {
+            rawBass = probe.bass;
+            rawMid = typeof probe.mid === 'number' ? probe.mid : probe.bass;
+          } else {
+            // CORS / fallback groove pulse when frequency bins are zeroed
+            rawBass = 0.24 + 0.28 * Math.pow(Math.max(0, Math.sin(now * 0.009)), 2);
+            rawMid = 0.2 + 0.22 * Math.pow(Math.max(0, Math.cos(now * 0.0075)), 2);
+          }
+        }
+        beatEnergy += (rawBass - beatEnergy) * 0.32;
+        const onset = rawBass - prevRawBass;
+        prevRawBass = rawBass;
+
+        const headBob = beatEnergy * 2.4;
+        const headTilt = Math.sin(now * 0.0085) * beatEnergy * 8.5;
+        headEl.style.transform = `translateY(${headBob.toFixed(2)}px) rotate(${headTilt.toFixed(1)}deg)`;
+
+        if (
+          onset > 0.14 &&
+          now - lastBeatBounceAt > 240 &&
+          phys.state === 'ground' &&
+          Math.abs(phys.vx) < 12
+        ) {
+          lastBeatBounceAt = now;
+          phys.scaleX = 1.07;
+          phys.scaleY = 0.93;
+        }
+
+        if (ledEls.length >= 3) {
+          ledEls[0].style.opacity = clamp(0.4 + rawBass * 0.75, 0.35, 1).toFixed(2);
+          ledEls[1].style.opacity = clamp(0.4 + rawMid * 0.75, 0.35, 1).toFixed(2);
+          ledEls[2].style.opacity = clamp(0.4 + beatEnergy * 0.75, 0.35, 1).toFixed(2);
+        }
+      } else if (!isNapping) {
+        beatEnergy *= 0.85;
+        headEl.style.transform = '';
+        ledEls.forEach((led) => {
+          led.style.opacity = '';
+        });
+      }
+    }
+
+    // Activity state classes
     const isRolling =
       (phys.state === 'ground' && Math.abs(phys.vx) > 10) ||
       ((phys.state === 'wall-left' || phys.state === 'wall-right') && Math.abs(phys.vy) > 10);
+    if (phys.state !== 'air') botWrap.classList.remove('is-thrusting');
     botWrap.classList.toggle('is-rolling', isRolling);
-    botWrap.classList.toggle('is-playing-music', Boolean(liveState.isPlaying));
+    botWrap.classList.toggle('is-playing-music', Boolean(liveState.isPlaying) && !isNapping);
+    botWrap.classList.toggle('is-chasing', now < chaseUntil && phys.state === 'ground' && !isNapping);
+    botWrap.classList.toggle('is-zero-g', phys.state === 'zero-g');
 
-    renderBotTransform();
+    if (renderXOffset !== 0 || renderYOffset !== 0) {
+      const flipScale = phys.state === 'wall-left' || phys.state === 'wall-right' ? 1 : phys.facing;
+      botWrap.style.transform = `translate3d(${(phys.x + renderXOffset).toFixed(1)}px, ${(
+        phys.y + renderYOffset
+      ).toFixed(1)}px, 0) rotate(${phys.rot.toFixed(1)}deg) scale(${(
+        phys.scaleX * flipScale
+      ).toFixed(3)}, ${phys.scaleY.toFixed(3)})`;
+    } else {
+      renderBotTransform();
+    }
     updateEyeTracking();
     positionBubble();
 
-    // Ambient chatter every 18-30s
+    // Ambient chatter every 18-30s (stay quiet while napping)
     if (now >= nextAmbientAt) {
       nextAmbientAt = now + randRange(18000, 29000);
-      if (!pointer.dragging && (!bubbleEl || bubbleEl.style.display === 'none')) {
+      if (!isNapping && !pointer.dragging && (!bubbleEl || bubbleEl.style.display === 'none')) {
         speakRandomContextLine(Math.random() < 0.4);
       }
     }
 
+    // Occasional gentle humming every ~50-95s
+    if (now >= nextHumAt) {
+      nextHumAt = now + randRange(50000, 95000);
+      if (
+        !isNapping &&
+        !pointer.dragging &&
+        phys.state !== 'drag' &&
+        phys.state !== 'zero-g' &&
+        (!bubbleEl || bubbleEl.style.display === 'none')
+      ) {
+        triggerRandomHum(now);
+      }
+    }
+
     rafId = requestAnimationFrame(stepPhysics);
+  }
+
+  const BD_HUM_LINES = [
+    '♪ hmm-hmm~ sei tumi keno eto ochena hole... 🎶',
+    '♪ mmm-hmm~ oniket prantor... (16-min hum) 🎵',
+    '♪ la-la-hmm~ bose achi eka, obak bhalobasha~ ♪',
+    '♪ hmm~ dhushor shomoy, meghla akash... 🎶',
+    '♪ doot-doot-hmm~ firiye dao amar ei shob... ♪',
+    '♪ hmmm~ ami ekta boka manush, keu jane na~ 🎵',
+    '♪ mm-hm~ uthshober por... *nostalgic clanker hums* ♪',
+    '♪ la-da-dum~ eito ami, shei chena shorolota~ 🎶',
+    '♪ hmm~ neelanjona, cholo bodle jai... ♪',
+    '♪ beep-boop-hmmm~ hashi mukh, shironamhin vibes 🎵',
+    '♪ hm-hm~ harano bikeler golpo... *happy hums* ♪'
+  ];
+
+  function triggerRandomHum(now = performance.now()) {
+    if (!botWrap || isParked || isNapping) return;
+    let humText = '';
+    if (liveState.isPlaying && liveState.currentTrack && Math.random() < 0.45) {
+      humText = pick([
+        `♪ mmm-hmm~ *humming along to "${liveState.currentTrack.title}"* 🎶`,
+        `♪ la-la-hmm~ "${liveState.currentTrack.title}" lives rent-free in my RAM 🎵`
+      ]);
+    } else {
+      const pool = BD_HUM_LINES.length > 1 ? BD_HUM_LINES.filter((h) => h !== lastHumLine) : BD_HUM_LINES;
+      humText = pick(pool);
+      lastHumLine = humText;
+    }
+
+    botWrap.classList.add('is-humming');
+    if (humTimer) clearTimeout(humTimer);
+    humTimer = setTimeout(() => {
+      if (botWrap) botWrap.classList.remove('is-humming');
+      humTimer = null;
+    }, 4600);
+
+    nextAmbientAt = Math.max(nextAmbientAt, now + 15000);
+    speak(humText, { force: true, mood: 'happy', durationMs: 4400 });
   }
 
   function startLoop() {
@@ -1242,26 +1869,42 @@
     if (eventType === 'track_play' && payload) {
       liveState.isPlaying = true;
       liveState.currentTrack = payload;
-      if (!isParked && Math.random() < 0.45) {
+      const shouldSuppress = suppressNextTrackPlaySpeak;
+      suppressNextTrackPlaySpeak = false;
+      const wokeUp = isNapping;
+      wakeFromNap(true);
+      if (!shouldSuppress && !wokeUp && !isParked) {
         if (payload.isLossyTranscode) {
-          speak('16-CUT transcode?? caught in 4K, major red flag 🚩💀', {
-            force: true,
-            mood: 'scold'
-          });
+          if (Math.random() < 0.6) {
+            speak('16-CUT transcode?? caught in 4K, major red flag 🚩💀', {
+              force: true,
+              mood: 'scold'
+            });
+          }
         } else {
-          speak(
-            pick([
-              `${payload.artist} in lossless FLAC? elite ball knowledge 🔥`,
-              `icl "${payload.title}" literally ate and left no crumbs`,
-              `zero compression, +1000 aura. massive W 🎸`,
-              `valid pick twin, ${payload.artist} understood the assignment ✨`
-            ]),
-            { force: false, mood: 'happy' }
-          );
+          const matchedLore = getMatchingArtistLore(payload, { allowRepeat: true });
+          if (matchedLore && (matchedLore.isFresh || Math.random() < 0.55)) {
+            speak(matchedLore.text, { force: true, mood: 'happy', durationMs: 8500 });
+          } else if (Math.random() < 0.45) {
+            if (Math.random() < 0.4) {
+              speak(getLoreFact(payload), { force: false, mood: 'happy', durationMs: 8500 });
+            } else {
+              speak(
+                pick([
+                  `${payload.artist} in lossless FLAC? elite ball knowledge 🔥`,
+                  `icl "${payload.title}" literally ate and left no crumbs`,
+                  `zero compression, +1000 aura. massive W 🎸`,
+                  `valid pick twin, ${payload.artist} understood the assignment ✨`
+                ]),
+                { force: false, mood: 'happy' }
+              );
+            }
+          }
         }
       }
     } else if (eventType === 'track_pause') {
       liveState.isPlaying = false;
+      markActive();
       if (!isParked && liveState.currentTrack && Math.random() < 0.4) {
         speak(
           pick([
@@ -1274,7 +1917,9 @@
       }
     } else if (eventType === 'track_resume') {
       liveState.isPlaying = true;
+      wakeFromNap(true);
     } else if (eventType === 'track_skip') {
+      markActive();
       const now = performance.now();
       skipTimestamps = skipTimestamps.filter((t) => now - t < 8000);
       skipTimestamps.push(now);
@@ -1289,9 +1934,72 @@
           { force: true, mood: 'scold' }
         );
       }
+    } else if (eventType === 'eq_open') {
+      if (isNapping) wakeFromNap(false);
+      markActive();
+      phys.lastSurfaceScan = 0;
+      collectSurfaces();
+      if (!isParked && !prefersReducedMotion()) {
+        const eqSurf = phys.surfaces.find((s) => s.el && s.el.classList.contains('eq-panel'));
+        if (eqSurf) {
+          const size = getBotSize();
+          const targetX = clamp((eqSurf.left + eqSurf.right) / 2 - size / 2, eqSurf.left + 8, eqSurf.right - size - 8);
+          phys.vx = clamp((targetX - phys.x) * 1.8, -420, 420);
+          phys.vy = -340;
+          phys.state = 'air';
+          phys.surface = null;
+          phys.scaleX = 0.9;
+          phys.scaleY = 1.14;
+        }
+        speak(
+          pick([
+            'inspecting the 10-band DSP faders 🎛️',
+            'touch that bass slider, i dare u 👀',
+            'equalizer audit mode locked in 🔧'
+          ]),
+          { force: true, mood: 'happy' }
+        );
+      }
+    } else if (eventType === 'eq_close') {
+      phys.lastSurfaceScan = 0;
+    } else if (eventType === 'eq_boost') {
+      markActive();
+      const now = performance.now();
+      const bassDb = typeof payload.bassDb === 'number' ? payload.bassDb : 0;
+      if (bassDb >= 3 || payload.isHighBass) {
+        tremorUntil = now + 620;
+        if (phys.state === 'ground' && !prefersReducedMotion()) {
+          phys.vy = -140;
+          phys.state = 'air';
+          phys.surface = null;
+        }
+        if (!isParked && now - lastBassQuipAt > 3600) {
+          lastBassQuipAt = now;
+          speak(
+            pick([
+              'MY BOLTS ARE RATTLING!! 🔊💀',
+              'bass boost hitting six-seven on the Richter scale 🔥',
+              'sub-bass overload!! pure earthquake aura 🚨'
+            ]),
+            { force: true, mood: 'shocked' }
+          );
+        }
+      }
+    } else if (eventType === 'eq_toggle') {
+      markActive();
+      if (!isParked && payload.enabled === false) {
+        speak('EQ bypassed? bit-perfect sigma mode activated 🧐', { force: true });
+      }
     } else if (eventType === 'eq_change') {
+      markActive();
       if (!isParked && payload.preset) {
         if (payload.preset === 'bassbaba') {
+          tremorUntil = performance.now() + 750;
+          if (phys.state === 'ground' && !prefersReducedMotion()) {
+            phys.vy = -180;
+            phys.state = 'air';
+            phys.surface = null;
+          }
           speak('BASSBABA PRESET?! ts is bussin, my bolts are shaking 🔊', {
             force: true,
             mood: 'happy'
@@ -1329,7 +2037,71 @@
           { force: false, mood: 'happy' }
         );
       }
-    } else if (eventType === 'layout_change' || eventType === 'view_change') {
+    } else if (eventType === 'row_hover' && payload) {
+      const now = performance.now();
+      if (isParked || isNapping || pointer.dragging || now - lastRowHoverAt < 14000) return;
+      if (bubbleEl && bubbleEl.style.display !== 'none') return;
+      lastRowHoverAt = now;
+      if (payload.isLossyTranscode) {
+        speak(`psst… "${payload.title}" is a 16-CUT transcode, just saying 👀`, {
+          force: true,
+          mood: 'scold'
+        });
+      } else if (payload.year && payload.year <= 2005) {
+        speak(`${payload.year} vintage ${payload.artist}?? elite old-school ball knowledge 🔥`, {
+          force: true,
+          mood: 'happy',
+          track: payload
+        });
+      } else {
+        speak(
+          pick([
+            `underrated pick: "${payload.title}" by ${payload.artist} slaps ngl 🎸`,
+            `vibe check on "${payload.title}" — certified W track 👀`
+          ]),
+          { force: true, mood: 'happy', track: payload }
+        );
+      }
+    } else if (eventType === 'queue_open') {
+      if (isNapping) wakeFromNap(false);
+      markActive();
+      phys.lastSurfaceScan = 0;
+      setTimeout(() => {
+        collectSurfaces();
+        if (isParked) return;
+        const count = typeof payload.count === 'number' ? payload.count : 0;
+        const qSurf = phys.surfaces.find((s) => s.el && s.el.id === 'queueDrawer');
+        if (qSurf && !prefersReducedMotion()) {
+          const size = getBotSize();
+          const targetX = clamp((qSurf.left + qSurf.right) / 2 - size / 2, qSurf.left + 8, qSurf.right - size - 8);
+          phys.vx = clamp((targetX - phys.x) * 1.6, -380, 380);
+          phys.vy = -260;
+          phys.state = 'air';
+          phys.surface = null;
+        }
+        if (count === 0) {
+          speak('0 songs in queue? commitment issues fr 💀', { force: true, mood: 'scold' });
+        } else if (count >= 5) {
+          speak(`${count} tracks stacked?? bro is cooking a whole concert 🔥`, {
+            force: true,
+            mood: 'happy'
+          });
+        } else {
+          speak(`${count} track${count === 1 ? '' : 's'} queued up — valid setlist, no cap 👀`, {
+            force: true,
+            mood: 'happy'
+          });
+        }
+      }, 220);
+    } else if (eventType === 'layout_change') {
+      phys.lastSurfaceScan = 0;
+      if (!isParked && phys.surface && phys.surface.el && phys.surface.el.id === 'jewelCaseBox') {
+        phys.vy = -200;
+        phys.state = 'air';
+        phys.surface = null;
+        speak('WHOA— THE STAGE JUST MORPHED!! ✨💿', { force: true, mood: 'shocked' });
+      }
+    } else if (eventType === 'view_change') {
       phys.lastSurfaceScan = 0;
     }
   }
@@ -1339,9 +2111,14 @@
     if (typeof onPlayTrack === 'function') playTrackCallback = onPlayTrack;
   }
 
+  function setAudioProbe(fn) {
+    if (typeof fn === 'function') audioProbeFn = fn;
+  }
+
   window.WalleBot = {
     init,
     notify,
-    setCatalog
+    setCatalog,
+    setAudioProbe
   };
 })();

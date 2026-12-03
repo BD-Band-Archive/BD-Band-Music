@@ -5471,13 +5471,235 @@ body.fullscreen-active::-webkit-scrollbar {
   border-radius: 8px;
 }
 
+/* Interactive Magic Vibe Wand Overlay on Wall-E's Right Hand */
+.walle-wand-btn {
+  position: absolute;
+  left: 82%;
+  top: -8%;
+  width: 50%;
+  height: 68%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  z-index: 2;
+  border-radius: 9999px;
+}
+
+.walle-wand-btn:focus-visible {
+  outline: 2px solid #fde047;
+  outline-offset: 1px;
+}
+
+.walle-wand-halo {
+  opacity: 0.72;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: walleWandPulse 2.1s ease-in-out infinite alternate;
+}
+
+.walle-wand-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: walleSparkle 1.6s ease-in-out infinite alternate;
+}
+
+.walle-wand-spark.s2 {
+  animation-delay: 0.5s;
+}
+
+.walle-wand-spark.s3 {
+  animation-delay: 1s;
+}
+
+.walle-bot-wrap.wand-hover .walle-wand-star,
+.walle-bot-wrap.is-casting .walle-wand-star {
+  filter: drop-shadow(0 0 4px #fde047) drop-shadow(0 0 8px #c084fc);
+}
+
+.walle-bot-wrap.wand-hover .walle-arm-r {
+  transform-box: fill-box;
+  transform-origin: left center;
+  transform: rotate(-16deg) translateY(-1px);
+  transition: transform 0.16s ease;
+}
+
+.walle-bot-wrap.is-casting .walle-arm-r {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: walleWandCast 0.36s ease-in-out 2 alternate;
+}
+
+@keyframes walleWandPulse {
+  from { opacity: 0.45; transform: scale(0.92); }
+  to { opacity: 0.95; transform: scale(1.16); }
+}
+
+@keyframes walleSparkle {
+  from { opacity: 0.2; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1.3); }
+}
+
+@keyframes walleWandCast {
+  from { transform: rotate(8deg) translateY(0px); }
+  to { transform: rotate(-42deg) translateY(-2.5px); }
+}
+
 .walle-svg {
   display: block;
   overflow: visible;
 }
 
+.walle-head {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
 .walle-bot-wrap.blinking .walle-lid {
   height: 8.5px;
+}
+
+.walle-bot-wrap.is-napping .walle-lid {
+  height: 6.2px;
+  transition: height 0.35s ease;
+}
+
+.walle-bot-wrap.is-napping .walle-head {
+  transform: translateY(1.2px) rotate(-4deg);
+  transition: transform 0.45s ease;
+}
+
+.walle-bot-wrap.is-napping .walle-pupil {
+  fill: #64748b;
+}
+
+.walle-bot-wrap.is-napping .walle-led-2,
+.walle-bot-wrap.is-napping .walle-led-3 {
+  opacity: 0.15;
+}
+
+.walle-bot-wrap.is-napping .walle-led-1 {
+  fill: #ef4444;
+  animation: walleLowBattery 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes walleLowBattery {
+  from { opacity: 0.25; }
+  to { opacity: 0.95; }
+}
+
+.walle-zzz {
+  position: absolute;
+  top: -16px;
+  right: 2px;
+  display: none;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: #7dd3fc;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.walle-bot-wrap.is-napping .walle-zzz {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+}
+
+.walle-zzz span {
+  font-size: 0.62rem;
+  opacity: 0;
+  animation: walleZzzFloat 2.1s ease-out infinite;
+}
+
+.walle-zzz span:nth-child(2) {
+  font-size: 0.74rem;
+  animation-delay: 0.55s;
+}
+
+.walle-zzz span:nth-child(3) {
+  font-size: 0.85rem;
+  animation-delay: 1.1s;
+}
+
+@keyframes walleZzzFloat {
+  0% { opacity: 0; transform: translate(0, 4px) scale(0.75); }
+  25% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(8px, -16px) scale(1.1); }
+}
+
+.walle-hum-notes {
+  position: absolute;
+  top: -18px;
+  left: 6px;
+  display: none;
+  pointer-events: none;
+  font-weight: 800;
+  color: #a5f3fc;
+  text-shadow: 0 2px 8px rgba(56, 189, 248, 0.55);
+}
+
+.walle-bot-wrap.is-humming:not(.is-napping) .walle-hum-notes {
+  display: flex;
+  gap: 5px;
+  align-items: flex-end;
+}
+
+.walle-hum-notes span {
+  font-size: 0.78rem;
+  opacity: 0;
+  animation: walleHumNoteFloat 2.3s ease-out infinite;
+}
+
+.walle-hum-notes span:nth-child(2) {
+  color: #e879f9;
+  font-size: 0.88rem;
+  animation-delay: 0.65s;
+}
+
+.walle-hum-notes span:nth-child(3) {
+  color: #fde047;
+  font-size: 0.74rem;
+  animation-delay: 1.3s;
+}
+
+.walle-bot-wrap.is-humming:not(.is-playing-music):not(.is-napping) .walle-head {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: walleHumSway 0.85s ease-in-out infinite alternate;
+}
+
+@keyframes walleHumNoteFloat {
+  0% { opacity: 0; transform: translate(0, 6px) rotate(-10deg) scale(0.75); }
+  25% { opacity: 0.95; }
+  70% { transform: translate(4px, -12px) rotate(10deg) scale(1.05); }
+  100% { opacity: 0; transform: translate(-2px, -22px) rotate(-6deg) scale(0.95); }
+}
+
+@keyframes walleHumSway {
+  from { transform: translateY(0px) rotate(-5deg); }
+  to { transform: translateY(-1.2px) rotate(5deg); }
+}
+
+.walle-alert-pop {
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  transform: translateX(-50%) scale(0.5);
+  font-size: 0.85rem;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+
+.walle-bot-wrap.is-startled .walle-alert-pop {
+  opacity: 1;
+  transform: translateX(-50%) scale(1.15);
 }
 
 .walle-bot-wrap.is-grabbed .walle-arm-l {
@@ -5496,6 +5718,13 @@ body.fullscreen-active::-webkit-scrollbar {
   transform-box: fill-box;
   transform-origin: left center;
   animation: walleWave 0.45s ease-in-out 2 alternate;
+}
+
+.walle-bot-wrap.is-casting .walle-arm-r,
+.walle-bot-wrap.is-casting[data-mood="happy"] .walle-arm-r {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: walleWandCast 0.36s ease-in-out 2 alternate;
 }
 
 @keyframes walleWave {
@@ -5542,13 +5771,37 @@ body.fullscreen-active::-webkit-scrollbar {
   r: 2.1;
 }
 
+.walle-bot-wrap.is-chasing .walle-pupil {
+  fill: #22d3ee;
+  r: 2.0;
+}
+
+.walle-bot-wrap.is-zero-g .walle-bot-btn {
+  filter: drop-shadow(0 0 12px rgba(168, 85, 247, 0.75));
+}
+
+.walle-thrusters {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.walle-bot-wrap.is-thrusting .walle-thrusters {
+  opacity: 1;
+  animation: walleThrusterFlicker 0.12s ease-in-out infinite alternate;
+}
+
+@keyframes walleThrusterFlicker {
+  from { transform: scaleY(0.85); opacity: 0.75; }
+  to { transform: scaleY(1.18); opacity: 1; }
+}
+
 /* Speech Bubble */
 .walle-speech-bubble {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 1000006;
-  max-width: 248px;
+  max-width: 288px;
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -5605,6 +5858,13 @@ body.fullscreen-active::-webkit-scrollbar {
   color: #fca5a5;
 }
 
+.walle-bubble-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
 .walle-suggest-btn {
   align-self: flex-start;
   max-width: 100%;
@@ -5658,9 +5918,17 @@ body.fullscreen-active::-webkit-scrollbar {
 @media (prefers-reduced-motion: reduce) {
   .walle-bot-wrap.is-rolling .walle-head,
   .walle-bot-wrap[data-mood="happy"] .walle-arm-r,
+  .walle-bot-wrap.is-casting .walle-arm-r,
   .walle-bot-wrap.is-playing-music .walle-led-1,
   .walle-bot-wrap.is-playing-music .walle-led-2,
-  .walle-bot-wrap.is-playing-music .walle-led-3 {
+  .walle-bot-wrap.is-playing-music .walle-led-3,
+  .walle-bot-wrap.is-napping .walle-led-1,
+  .walle-zzz span,
+  .walle-hum-notes span,
+  .walle-bot-wrap.is-humming .walle-head,
+  .walle-wand-halo,
+  .walle-wand-spark,
+  .walle-bot-wrap.is-thrusting .walle-thrusters {
     animation: none;
   }
 }
