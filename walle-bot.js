@@ -531,16 +531,28 @@
     'Dhaka Monsoon Trigger: 1 drop of rain forces 40% of the city to queue Artcell, Meghdal, or Shironamhin under a rickshaw hood 🌧️🎶',
     '2000s Underground lore: Rockstrata, Metal Maze & Powersurge melted Dhaka studio amps long before lossless FLAC existed 🤘🔥',
     'Stoic Bliss & Fuad lore: had every Nokia 3310 & Sony Ericsson Walkman phone in Dhaka on an absolute chokehold 📱🔊',
-    'Dhaka audiophile truth nuke: physical CD rippers on Soulseek, Telegram & TBD literally saved Bangla rock from disc rot 💿✨'
+    'Dhaka audiophile truth nuke: physical CD rippers on Soulseek, Telegram & TBD literally saved Bangla rock from disc rot 💿✨',
+    'Mixed album factory: Isha Khan Duray & G-Series bundled 10–12 bands onto Charpotro & Agontuk, launching Artcell, Black & Nemesis overnight 💿🔥',
+    'RCC, TSC & IEB gig lore: 5 bands sharing 1 beat-up drum kit, 2 borrowed pedals & a duct-taped bass amp like relay batons 🥁⚡',
+    'Artcell Onno Shomoy lore: Ershad & Lincoln tracked 2002 takes on razor-thin studio budgets after basement gigs — raw analog perfection 🎸📼',
+    'Black split lore: after Amar Prithibi & Uthshober Por, Tahsan, Tony & Jahan exited — Jon Kabir & Miraz rebuilt from scratch on Abar (2008) 🎸🔥',
+    'Extreme metal lore: Metal Maze, Severe Dementia & Powersurge moshed so hard at Drockstars that organizers threatened to cut the breaker 🤘⚡',
+    'Soundcheck brainrot: "Brother, ekta distorted tone den" -> 15 mins dialing a Metal Zone MT-2 beehive tone before the engineer mutes u anyway 🐝🎛️',
+    'Artcell litmus test: citing "Oniket Prantor" = casual; citing "Chile Kothar Shepai" or "Opomrityu" = certified 2000s veteran 🧠🔥',
+    'Bootleg notebook lore: memorizing wrong lyrics to Black’s "Amra", Cryptic Fate’s "Cholo Bangladesh" & Nemesis’s "Kobe" in Farmgate coaching centers 📓😭',
+    '2000s G-Series art: low-res Photoshop grunge textures, brooding Dhanmondi rooftop B&W band photos & Papyrus/gothic fonts 🎨💀',
+    '"2003-er Agontuk 2 shunle bujhten" — 38-year-old corporate bankers in faded black band tees under every modern indie track 💼🤘'
   ];
 
   const BD_ARTIST_LORE = [
     {
-      match: /artcell|oniket|dhushor|onno shomoy/i,
+      match: /artcell|oniket|dhushor|onno shomoy|chile kothar|opomrityu/i,
       facts: [
         'Artcell lore: 16-min "Oniket Prantor" weaves direct nods to Jibanananda Das’s "Banalata Sen" — literal prog-rock poetry 📖🔥',
         'Every campus jam has 1 guy attempting all 16 mins of "Oniket Prantor" on a detuned acoustic & mumbling the solo at min 6 😭',
-        'Dhaka Monsoon Trigger: 1 drop of rain = instant "Dhushor Shomoy" queue under a rickshaw hood 🌧️🎸'
+        'Dhaka Monsoon Trigger: 1 drop of rain = instant "Dhushor Shomoy" queue under a rickshaw hood 🌧️🎸',
+        'Onno Shomoy lore: Ershad & Lincoln tracked 2002 parts on razor-thin budgets after basement gigs — raw, sacred analog perfection 🎸📼',
+        'Artcell litmus test: citing "Oniket Prantor" = casual; citing "Chile Kothar Shepai" or "Opomrityu" = certified 2000s veteran 🧠🔥'
       ]
     },
     {
@@ -558,10 +570,12 @@
       ]
     },
     {
-      match: /black|jon kabir|uthshober|amar prithibi/i,
+      match: /black|jon kabir|uthshober|amar prithibi|\bamra\b/i,
       facts: [
         'Collective delulu: thinking Black’s "Uthshober Por" dropped 5 years ago (it was 2003) while Jon Kabir refuses to age 💀🥀',
-        'Black lore: from Elephant Road TDK cassettes to 2012 YouTube heartbreak edits — zero skips on "Amar Prithibi" 🔥'
+        'Black lore: from Elephant Road TDK cassettes to 2012 YouTube heartbreak edits — zero skips on "Amar Prithibi" 🔥',
+        'Black split lore: after Amar Prithibi & Uthshober Por, Tahsan, Tony & Jahan exited — Jon Kabir & Miraz rebuilt the sound on Abar (2008) 🎸🔥',
+        'Bootleg notebook lore: whole generations sang wrong lyrics to Black’s "Amra" from spiral notebooks passed around Farmgate 📓😭'
       ]
     },
     {
@@ -572,10 +586,13 @@
       ]
     },
     {
-      match: /cryptic fate|arbovirus|vibe|powersurge|metal maze|severe dementia|rockstarta/i,
+      match: /cryptic fate|arbovirus|vibe|powersurge|metal maze|severe dementia|rockstart|rockstrat|scarecrow|subconscious|cholo bangladesh/i,
       facts: [
         '2000s Dhaka metal lore: Cryptic Fate, Powersurge & Metal Maze were out here melting local amps on pure passion 🤘⚡',
-        'Arbovirus "64min53sec" & Vibe "Chena Jogot": literal canon events in Bangladeshi underground rock 🔥'
+        'Arbovirus "64min53sec" & Vibe "Chena Jogot": literal canon events in Bangladeshi underground rock 🔥',
+        'Extreme metal lore: Metal Maze, Severe Dementia & Powersurge moshed so hard at Drockstars that venues threatened to cut the breaker ⚡🤘',
+        'RCC & IEB gig lore: 5 bands sharing 1 beat-up drum kit, 2 borrowed pedals & a duct-taped bass amp like relay batons 🥁',
+        'Soundcheck ritual: "Brother, ekta distorted tone den" -> dialing an MT-2 beehive pedal for 15 mins before the engineer mutes u anyway 🐝🎛️'
       ]
     },
     {
@@ -592,9 +609,13 @@
       ]
     },
     {
-      match: /agontuk|charpotro|lokayot|bonno|din bodol|jhalmuri/i,
+      match: /agontuk|charpotro|anushilon|projonmo|lokayot|bonno|din bodol|jhalmuri|poizon green|nemesis|\bkobe\b/i,
       facts: [
-        'Underground cassette lore: Agontuk & mixed album bootlegs in Elephant Road had hand-written tracklists with hilariously wrong band names 📼💀'
+        'Mixed album factory: Isha Khan Duray & G-Series bundled 10–12 bands onto Charpotro & Agontuk, launching Artcell, Black, Nemesis & Poizon Green overnight 💿🔥',
+        'Underground cassette lore: Agontuk & mixed album bootlegs in Elephant Road had hand-written tracklists with hilariously wrong band names 📼💀',
+        'Bootleg notebook lore: memorizing completely wrong lyrics to Cryptic Fate’s "Cholo Bangladesh" & Nemesis’s "Kobe" from Bailey Road spiral notebooks 📓😭',
+        'G-Series art aesthetic: 2002–2007 CD booklets with low-res Photoshop grunge textures, Dhanmondi rooftop B&W shots & Papyrus fonts 🎨💀',
+        '"2003-er Agontuk 2 shunle bujhten" — 38-year-old corporate bankers in faded black band tees under every modern indie track 💼🤘'
       ]
     },
     {
@@ -630,20 +651,24 @@
   function getMatchingArtistLore(track, options = {}) {
     if (!track) return null;
     const hay = `${track.artist || ''} ${track.album || ''} ${track.title || ''}`;
-    for (const group of BD_ARTIST_LORE) {
-      if (group.match.test(hay)) {
-        const freshArtist = group.facts.filter((f) => !usedLoreSet.has(f));
-        if (freshArtist.length > 0) {
-          const chosen = pickNonRepeating(freshArtist);
-          usedLoreSet.add(chosen);
-          return { text: chosen, isFresh: true };
-        }
-        if (options.allowRepeat) {
-          const chosen = pickNonRepeating(group.facts);
-          return { text: chosen, isFresh: false };
-        }
+    const matchingGroups = BD_ARTIST_LORE.filter((group) => group.match.test(hay));
+    if (matchingGroups.length === 0) return null;
+
+    for (const group of matchingGroups) {
+      const freshArtist = group.facts.filter((f) => !usedLoreSet.has(f));
+      if (freshArtist.length > 0) {
+        const chosen = pickNonRepeating(freshArtist);
+        usedLoreSet.add(chosen);
+        return { text: chosen, isFresh: true };
       }
     }
+
+    if (options.allowRepeat) {
+      const allFacts = matchingGroups.flatMap((group) => group.facts);
+      const chosen = pickNonRepeating(allFacts);
+      return { text: chosen, isFresh: false };
+    }
+
     return null;
   }
 
